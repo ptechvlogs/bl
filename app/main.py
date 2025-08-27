@@ -4,6 +4,8 @@ from typing import List
 
 from fastapi import FastAPI, Depends, UploadFile, File, HTTPException, BackgroundTasks
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.staticfiles import StaticFiles
+from fastapi.responses import FileResponse
 from sqlalchemy.orm import Session
 
 from .database import Base, engine, get_db, SessionLocal
@@ -27,6 +29,30 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+# Mount static UI assets
+STATIC_DIR = "/workspace/static"
+os.makedirs(STATIC_DIR, exist_ok=True)
+app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
+
+
+@app.get("/", include_in_schema=False)
+async def index():
+    index_path = os.path.join(STATIC_DIR, "index.html")
+    if not os.path.exists(index_path):
+        raise HTTPException(status_code=404, detail="UI not found")
+    return FileResponse(index_path, media_type="text/html")
+
+
+@app.get("/files/{stored_filename}")
+async def serve_file(stored_filename: str):
+    # prevent path traversal
+    if "/" in stored_filename or ".." in stored_filename:
+        raise HTTPException(status_code=400, detail="Invalid filename")
+    abs_path = os.path.join(STORAGE_DIR, stored_filename)
+    if not os.path.exists(abs_path):
+        raise HTTPException(status_code=404, detail="File not found")
+    return FileResponse(abs_path, media_type="application/pdf")
 
 
 @app.get("/healthz")
